@@ -14,6 +14,12 @@ Actions are released together under the major tag (`v1`).
 
 ### Fixed
 
+- 2026-12-22 — `betterleaks` base config: false positives found in most Plone backends are
+  allowlisted, so their history audits need no baseline for them: the Jenkins `passwordVariable` argument
+  (a variable name), shell arrays filled from a command, Python code passing an unquoted variable,
+  `None` or `config.get()`, and the throwaway database passwords in `test/tests/*/run.sh` and
+  `develop/docker-compose.yml`. Real values of the same shape are
+  still reported.
 - 2026-11-18 — `betterleaks` base config: the `.env` rule reported the committed setup file of the
   repositories that moved to Vitest (`.env` holding `VITEST_USE_SETUP=ON`) and the comment lines of
   the older Jest setup files. The rule now ignores comment lines and allows the Jest and the Vitest

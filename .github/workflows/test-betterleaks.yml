@@ -208,6 +208,57 @@ jobs:
         run: |
           jq -e '[.[] | .StartLine] == [3]' "$REPORT" || { jq '.[] | {RuleID, StartLine}' "$REPORT"; exit 1; }
 
+      # Lines found in most Plone backends that only look like secrets, each next
+      # to a real secret of the same shape that must still be reported.
+      - name: Create fixture with Jenkins, shell and test database false positives and real secrets
+        run: |
+          mkdir -p falsepos/test/tests/db
+          random() { head -c 400 /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 16; }
+          key="password"   # built at runtime so this workflow holds no secret-like literal
+          pg="POSTGRES_PASS"; pg+="WORD"
+          {
+            echo "usernamePassword(credentialsId: 'hub', usernameVariable: 'HUB_USER', ${key}Variable: 'HUB_PASS')"
+            echo "${key}: '$(random)'"
+          } > falsepos/Jenkinsfile
+          {
+            # shellcheck disable=SC2016 # literal text for the fixture
+            echo 'userPasswds=( $(docker run --rm --entrypoint cut "$1" -d: -f1-2 /etc/passwd) )'
+            echo "zid=\"\$(docker run -d -e POSTGRES_USER=plone -e ${pg}=plone -e POSTGRES_DB=plone postgres:12-alpine)\""
+            echo "docker run -e RELSTORAGE_DSN=\"dbname='plone' host='db' ${key}='plone'\" \"\$image\""
+            echo "userPasswds=( $(random) )"
+            echo "docker run -e ${pg}=$(random) postgres:12-alpine"
+            echo "docker run -e ${pg}=plone -e API_TOKEN=$(random) postgres:12-alpine"
+          } > falsepos/test/tests/db/run.sh
+          echo "docker run -e ${pg}=plone postgres:12-alpine" > falsepos/deploy.sh
+          mkdir -p falsepos/develop
+          {
+            echo "      ${pg}: postgres"
+            echo "      ${pg}: $(random)"
+          } > falsepos/develop/docker-compose.yml
+          {
+            echo "connect(${key}=args.${key},"
+            echo "    redis_${key}=None,"
+            echo "self.${key} = config.get('github', 'x')"
+            echo "${key} = '$(random)'"
+          } > falsepos/client.py
+
+      - name: "false positives: scan"
+        id: falsepos
+        uses: ./betterleaks
+        with:
+          path: falsepos
+          fail-on-leak: "false"
+          upload-report: "false"
+
+      - name: "false positives: assert only the real secrets are reported"
+        env:
+          REPORT: ${{ steps.falsepos.outputs.report-path }}
+        run: |
+          jq -e '[.[] | "\(.File):\(.StartLine)"] | unique == [
+              "Jenkinsfile:2", "client.py:4", "deploy.sh:1", "develop/docker-compose.yml:2",
+              "test/tests/db/run.sh:4", "test/tests/db/run.sh:5", "test/tests/db/run.sh:6"
+            ]' "$REPORT" || { jq '.[] | {RuleID, File, StartLine}' "$REPORT"; exit 1; }
+
       # A committed baseline holds redacted findings that look like secrets to
       # the generic rules; only a real value in such a file may be reported.
       - name: Create fixture with a redacted baseline entry and a real value in a baseline file

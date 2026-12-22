@@ -128,6 +128,55 @@ regexes = [
 ]
 
 [[allowlists]]
+description = "Allow the passwordVariable argument of Jenkins withCredentials: the value is the name of an environment variable, not a password"
+regexTarget = "match"
+regexes = [
+  '''^passwordVariable:[ \t]*["'][A-Z][A-Z0-9_]*["']$''', # betterleaks:allow (allowlist pattern, not a secret)
+]
+
+[[allowlists]]
+description = "Allow shell arrays filled from a command substitution: the value is a command. Plain values are still reported"
+regexTarget = "match"
+regexes = [
+  '''^[A-Za-z0-9_]+=\([ \t]*\$\([^"'=]*["']?$''',
+]
+
+[[allowlists]]
+description = "Allow the throwaway database passwords of the Plone image tests. The whole match is checked, so another secret on the line is still reported"
+condition = "AND"
+paths = [
+  '''(^|/)test/tests/[^/]+/run\.sh$''',
+]
+regexTarget = "match"
+regexes = [
+  '''^POSTGRES_PASSWORD=(plone|postgres)( -e POSTGRES_(USER|DB)=[a-z]+)*( (postgres:[a-z0-9.-]+|\$POSTGRES_IMAGE))?\)?"?$''', # betterleaks:allow (allowlist pattern, not a secret)
+  '''^password='plone'$''', # betterleaks:allow (allowlist pattern, not a secret)
+]
+
+[[allowlists]]
+description = "Allow the local development database defaults of the Plone backends (develop/docker-compose.yml)"
+condition = "AND"
+paths = [
+  '''(^|/)develop/docker-compose\.ya?ml$''',
+]
+regexTarget = "match"
+regexes = [
+  '''^(POSTGRES_)?PASSWORD:[ \t]*["']?postgres["']?$''', # betterleaks:allow (allowlist pattern, not a secret)
+  '''^(PGADMIN_DEFAULT_)?PASSWORD:[ \t]*["']?alin["']?$''', # betterleaks:allow (allowlist pattern, not a secret)
+]
+
+[[allowlists]]
+description = "Allow Python code that passes a variable, None or config.get() instead of a value: an unquoted name is not a literal. Quoted values are still reported"
+condition = "AND"
+paths = [
+  '''\.py$''',
+]
+regexTarget = "match"
+regexes = [
+  '''^[A-Za-z0-9_.]+[ \t]*=[ \t]*([A-Za-z_][A-Za-z0-9_.]*,?|config\.get\(["']?)$''',
+]
+
+[[allowlists]]
 description = "Allow Betterleaks baseline files: they hold redacted findings only. A real value in such a file is still reported"
 condition = "AND"
 paths = [
